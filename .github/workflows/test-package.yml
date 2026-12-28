@@ -1,0 +1,68 @@
+name: Make GoView test package
+# Bundles the built apps with a one-click Windows server, and checks that the app reaches it.
+on:
+  workflow_dispatch:
+    inputs:
+      build-run:
+        description: "Run number (id) of the Windows build to use"
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: Collect files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build-run }}
+        run: |
+          mkdir pkg | Out-Null
+          cp server/windows/* pkg/
+          cp LICENSE pkg/
+          gh run download $env:RUN -n PCLE-GoView-Windows -D pkg/apps
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          curl.exe -fsSL --retry 3 -o srv.zip https://github.com/rustdesk/rustdesk-server/releases/download/1.1.16/rustdesk-server-windows-x86_64-unsigned.zip
+          if ((Get-FileHash srv.zip).Hash -ne 'b865a3a62fc8755b45480c508f1c4871c3338590408dda8c58c7e9c373b7adb0') { throw 'server: SHA-256 mismatch' }
+          Expand-Archive srv.zip srv
+          cp srv/x86_64/hbbs.exe, srv/x86_64/hbbr.exe pkg/
+          cp -r pkg trial
+      - name: Try it
+        shell: powershell
+        run: |
+          .\trial\start-server.ps1 -NoWait
+          Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 21115,21116,21117 | Select-Object LocalAddress,LocalPort | Format-Table
+          Get-ChildItem trial\GoView-READY | ForEach-Object { $_.Name -replace 'key=.*?,', 'key=...,' }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($n) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+            $f = "$env:TEMP\$n.jpg"; $bmp.Save($f, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            "SHOT-$n " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f))
+          }
+          foreach ($kind in 'Technician', 'Support') {
+            $exe = Get-ChildItem trial\GoView-READY\*$kind* | Select-Object -First 1
+            Start-Process $exe.FullName
+            Start-Sleep 45
+            Get-Process | Where-Object { $_.Name -match 'GoView' } | Select-Object Name, Id, MainWindowTitle | Format-Table | Out-String -Width 200
+            Shot $kind
+            Get-Process | Where-Object { $_.Name -match 'GoView' } | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep 3
+          }
+          "--- server log"
+          Get-Content trial\data\hbbs.log, trial\data\hbbs.err.log | Where-Object { $_ -notmatch 'Key:' }
+          $reached = Select-String -Path trial\data\hbbs*.log -Pattern 'update_pk'
+          Get-Process hbbs, hbbr -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $reached) { throw 'The app did not register with the server' }
+          "APP REACHED THE SERVER"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: success()
+        with:
+          name: PCLE-GoView-TEST
+          path: pkg
+          if-no-files-found: error
