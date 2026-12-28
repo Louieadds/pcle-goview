@@ -91,11 +91,17 @@ pub fn load_custom_client() {{
          ('OriginalFilename = "rustdesk.exe"', f'OriginalFilename = "{app}.exe"'),
          ('FileDescription = "RustDesk Remote Desktop"', f'FileDescription = "{cfg["display_name"]}"'))
 
-    # Links. "Powered by RustDesk" and the copyright notice stay.
+    # Home screen credit line.
+    edit("flutter/lib/common.dart",
+         ('translate("powered_by_me")', f'"{cfg["credit"]}"'),
+         ("launchUrl(Uri.parse('https://rustdesk.com'));", f"launchUrl(Uri.parse('{cfg['website']}'));"))
+
+    # Settings > About. The RustDesk credit and copyright notice stay here.
     edit("flutter/lib/desktop/pages/desktop_setting_page.dart",
          ("launchUrlString('https://rustdesk.com/privacy.html')", f"launchUrlString('{cfg['source_url']}')"),
          ("translate('Privacy Statement')", "'Source code (AGPL-3.0)'"),
-         ("launchUrlString('https://rustdesk.com')", f"launchUrlString('{cfg['website']}')"))
+         ("launchUrlString('https://rustdesk.com')", f"launchUrlString('{cfg['website']}')"),
+         ("Purslane Tech Pte. Ltd.\\n$license", "Purslane Tech Pte. Ltd.\\nBased on RustDesk (AGPL-3.0)\\n$license"))
 
     for src, dst in {
         "icon.ico": ["res/icon.ico", "flutter/windows/runner/resources/app_icon.ico"],

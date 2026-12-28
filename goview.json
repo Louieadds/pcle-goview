@@ -4,6 +4,7 @@
   "app_name": "PCLE-GoView",
   "display_name": "PCLE GoView",
   "company": "PCLE Computer Sales & Services",
+  "credit": "Run by PCLE",
   "website": "https://www.pcleph.com",
   "source_url": "https://github.com/Louieadds/pcle-goview",
   "server": "goview.pcleph.com",
